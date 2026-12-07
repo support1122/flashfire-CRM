@@ -84,12 +84,16 @@ export interface CreateAbsenceBody {
   refId: string;
   /** An admin's mark may leave this blank; the server then records a default. */
   reason: string;
+  /** Admin only: record the absence but waive the fee at once. */
+  waive?: boolean;
 }
 
 export interface BatchAbsenceBody {
   items: { kind: AbsenceKind; refId: string }[];
   /** An admin's mark may leave this blank; the server then records a default. */
   reason: string;
+  /** Admin only: record the absences but waive every fee at once. */
+  waive?: boolean;
 }
 
 /** 200 even when some calls were refused: every call has its own result, in the order the server handled them. */

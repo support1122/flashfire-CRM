@@ -487,7 +487,8 @@ export default function DeductionsView() {
           {data && !admin && <ModeBanner mode={data.mode} admin={admin} />}
           <PolicyDetails />
 
-          {admin && (
+          {/* Once the ledger has rows the same filter lives inside the filter panel below; this copy stays for an empty month so a BDA with no rows can still be switched. */}
+          {admin && rows.length === 0 && (
             <div className="flex flex-wrap items-center gap-3">
               <label htmlFor="deductions-bda-filter" className="text-sm font-semibold text-slate-700">
                 BDA
@@ -790,6 +791,24 @@ export default function DeductionsView() {
 
                       {admin && (
                         <>
+                          <div>
+                            <label htmlFor="deductions-bda-filter-panel" className="block text-xs font-semibold text-slate-600">
+                              BDA
+                            </label>
+                            <select
+                              id="deductions-bda-filter-panel"
+                              value={bdaEmail}
+                              onChange={(e) => setBdaEmail(e.target.value)}
+                              className="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-orange-500"
+                            >
+                              <option value="">All BDAs</option>
+                              {bdaOptions.map((b) => (
+                                <option key={b.bdaEmail} value={b.bdaEmail}>
+                                  {b.name || b.bdaEmail}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                           <div>
                             <label htmlFor="deductions-raised-filter" className="block text-xs font-semibold text-slate-600">
                               Raised by

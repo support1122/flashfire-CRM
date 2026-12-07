@@ -57,7 +57,7 @@ interface WaiveDialogProps {
   /** Who and what this is about, shown above the reason box. */
   subject: { heading: string; details: string[] };
   /** Resolve on success. Throw an Error whose message is safe to show to reject. */
-  onSubmit: (reason: string) => Promise<unknown>;
+  onSubmit: (reason: string, options: { waive: boolean }) => Promise<unknown>;
   onClose: () => void;
   /** Where focus goes on close, when the browser did not focus the trigger button itself. */
   returnFocusTo?: FocusTarget;
@@ -96,6 +96,7 @@ export default function WaiveDialog({
   const opener = useRef<Element | null>(typeof document === 'undefined' ? null : document.activeElement);
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
+  const [waiveFee, setWaiveFee] = useState(false);
   const [sending, setSending] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const titleId = useId();
@@ -143,7 +144,7 @@ export default function WaiveDialog({
     setSending(true);
     setServerError(null);
     try {
-      await onSubmit(reason.trim());
+      await onSubmit(reason.trim(), { waive: variant === 'mark_absent' && waiveFee });
       onClose();
     } catch (error) {
       setServerError(error instanceof Error ? error.message : 'Something went wrong. Nothing was changed.');
@@ -231,6 +232,22 @@ export default function WaiveDialog({
               {trimmedLength} / {REASON_MAX}
             </p>
           </div>
+
+          {variant === 'mark_absent' && (
+            <label className="flex cursor-pointer items-start gap-2 pt-1 text-sm text-slate-800 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-orange-500">
+              <input
+                type="checkbox"
+                checked={waiveFee}
+                onChange={(e) => setWaiveFee(e.target.checked)}
+                disabled={sending}
+                className="mt-0.5 accent-orange-600"
+              />
+              <span>
+                <span className="font-semibold">Waive the fee</span>
+                <span className="block text-xs text-slate-500">The absence is recorded, but the BDA is not charged.</span>
+              </span>
+            </label>
+          )}
 
           {serverError && (
             <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">

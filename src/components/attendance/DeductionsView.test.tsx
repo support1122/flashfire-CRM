@@ -85,9 +85,9 @@ describe('DeductionsView totals', () => {
       'GET /api/crm/admin/attendance/review-queues': () => emptyQueues,
     });
     renderView();
-    const select = await screen.findByLabelText('BDA');
-    await waitFor(() => expect(within(select).getByRole('option', { name: 'Kalpataru' })).toBeInTheDocument());
-    await userEvent.selectOptions(select, 'kalpataru@flashfirehq.com');
+    // The filter moves into the filter panel once rows load, so look it up again instead of holding the first element.
+    await waitFor(() => expect(within(screen.getByLabelText('BDA')).getByRole('option', { name: 'Kalpataru' })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByLabelText('BDA'), 'kalpataru@flashfirehq.com');
     await waitFor(() =>
       expect(calls.some((c) => c.path.includes('/api/crm/deductions?') && c.path.includes('bdaEmail=kalpataru%40flashfirehq.com'))).toBe(true),
     );

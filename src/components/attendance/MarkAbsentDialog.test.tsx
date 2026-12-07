@@ -90,7 +90,7 @@ describe('MarkAbsentDialog as an admin', () => {
 
     await within(dialog).findByRole('checkbox', { name: /Select all/ });
     const boxes = within(dialog).getAllByRole('checkbox');
-    expect(boxes).toHaveLength(3); // two calls and "select all"
+    expect(boxes).toHaveLength(4); // two calls, "select all" and "Waive the fee"
     expect(within(dialog).queryByTestId('force-fine')).not.toBeInTheDocument();
     expect(within(dialog).getByRole('checkbox', { name: /Select all 2 that can be marked/ })).not.toBeChecked();
     expect(within(dialog).getByText(/Wed, Oct 7, 3:00 PM IST/)).toBeInTheDocument();
@@ -114,6 +114,19 @@ describe('MarkAbsentDialog as an admin', () => {
     expect(posts).toHaveLength(1);
     expect(posts[0].path).toBe('/api/crm/absences/batch');
     expect(posts[0].body).toEqual({ items: [{ kind: 'allocation', refId: 'alloc_9' }], reason: GOOD_REASON });
+  });
+
+  it('sends waive: true when "Waive the fee" is ticked, and leaves it out otherwise', async () => {
+    const calls = install(routes());
+    renderDialog({ admin: true });
+    const dialog = await screen.findByRole('dialog', { name: /mark absent/i });
+    await within(dialog).findByRole('checkbox', { name: /Select all/ });
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Tomasz Kowalczyk/ }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Waive the fee/ }));
+    await userEvent.type(within(dialog).getByLabelText(/^Reason/), GOOD_REASON);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark absent' }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ items: [{ kind: 'allocation', refId: 'alloc_9' }], reason: GOOD_REASON, waive: true });
   });
 
   it('lets an admin mark with a blank reason, and sends a short reason like "Yeah -" as typed, never with force', async () => {

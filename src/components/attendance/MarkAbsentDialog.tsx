@@ -339,15 +339,15 @@ export default function MarkAbsentDialog({ token, admin, target, defaultBdaEmail
   const createMany = useCreateAbsenceBatch(token);
   const count = target ? 1 : picked.size;
 
-  async function submit(reason: string) {
+  async function submit(reason: string, { waive }: { waive: boolean }) {
     if (target) {
-      const { report } = await withFriendlyError(create.mutateAsync({ kind: target.kind, refId: target.refId, reason }));
+      const { report } = await withFriendlyError(create.mutateAsync({ kind: target.kind, refId: target.refId, reason, ...(waive ? { waive } : {}) }));
       onDone({ saved: [report], failed: [] });
       return;
     }
     if (picked.size === 0) throw new Error('Choose at least one call first.');
     const items = [...picked.values()];
-    const res = await withFriendlyError(createMany.mutateAsync({ items: items.map((c) => ({ kind: c.kind, refId: c.refId })), reason }));
+    const res = await withFriendlyError(createMany.mutateAsync({ items: items.map((c) => ({ kind: c.kind, refId: c.refId })), reason, ...(waive ? { waive } : {}) }));
     const names = new Map(items.map((c) => [candidateKey(c), c.clientName]));
     const saved = res.results.flatMap((r) => (r.ok && r.report ? [r.report] : []));
     const failed = res.results.flatMap((r) =>
