@@ -71,6 +71,9 @@ interface WaiveDialogProps {
   confirmLabel?: string;
   /** lg gives a picker room to breathe. */
   size?: 'md' | 'lg';
+  /** Mark-absent only: lets the parent own the "Waive the fee" tick, so the call picker can react to it. */
+  waiveFee?: boolean;
+  onWaiveFeeChange?: (next: boolean) => void;
 }
 
 /**
@@ -88,6 +91,8 @@ export default function WaiveDialog({
   focusReason = true,
   confirmLabel,
   size = 'md',
+  waiveFee: waiveFeeProp,
+  onWaiveFeeChange,
 }: WaiveDialogProps) {
   const copy = COPY[variant];
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -96,7 +101,9 @@ export default function WaiveDialog({
   const opener = useRef<Element | null>(typeof document === 'undefined' ? null : document.activeElement);
   const [reason, setReason] = useState('');
   const [touched, setTouched] = useState(false);
-  const [waiveFee, setWaiveFee] = useState(false);
+  const [waiveFeeLocal, setWaiveFeeLocal] = useState(false);
+  const waiveFee = waiveFeeProp ?? waiveFeeLocal;
+  const setWaiveFee = onWaiveFeeChange ?? setWaiveFeeLocal;
   const [sending, setSending] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const titleId = useId();
@@ -244,7 +251,7 @@ export default function WaiveDialog({
               />
               <span>
                 <span className="font-semibold">Waive the fee</span>
-                <span className="block text-xs text-slate-500">The absence is recorded, but the BDA is not charged.</span>
+                <span className="block text-xs text-slate-500">The absence is recorded, but the BDA is not charged. A call that is already fined gets its existing fine waived.</span>
               </span>
             </label>
           )}

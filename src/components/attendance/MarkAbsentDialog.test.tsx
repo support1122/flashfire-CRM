@@ -122,7 +122,7 @@ describe('MarkAbsentDialog as an admin', () => {
     const dialog = await screen.findByRole('dialog', { name: /mark absent/i });
     await within(dialog).findByRole('checkbox', { name: /Select all/ });
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Tomasz Kowalczyk/ }));
-    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Waive the fee/ }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Waive the fee/ }));
     await userEvent.type(within(dialog).getByLabelText(/^Reason/), GOOD_REASON);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Mark absent' }));
     await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1));
@@ -271,6 +271,55 @@ describe('MarkAbsentDialog as an admin', () => {
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /Select all 1 that can be marked/ }));
     expect(within(dialog).getByRole('checkbox', { name: /Select all 1 that can be marked/ })).toBeChecked();
     expect(within(dialog).getByRole('checkbox', { name: /Already Done/ })).not.toBeChecked();
+  });
+
+  it('explains why nothing can be marked when every call is blocked, and what to do for a fined one', async () => {
+    const fined: AbsenceCandidate = { ...candidateAllocation2, refId: 'alloc_fined', clientName: 'Already Done', blockedReason: 'fined' };
+    const canceled: AbsenceCandidate = { ...candidateAllocation2, refId: 'alloc_cx', clientName: 'Called Off', blockedReason: 'canceled' };
+    install({ ...routes(), 'GET /api/crm/absences/candidates': candidatesFor([fined, canceled]) });
+    renderDialog({ admin: true });
+    const dialog = await screen.findByRole('dialog', { name: /mark absent/i });
+    const note = await within(dialog).findByTestId('none-markable');
+    expect(note).toHaveTextContent('None of these 2 calls can be marked.');
+    expect(note).toHaveTextContent('1 already fined, 1 canceled');
+    expect(within(dialog).getByText(/Tick "Waive the fee" below to waive it/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/the meeting was canceled/i)).toBeInTheDocument();
+    expect(within(dialog).queryByTestId('pick-hint')).not.toBeInTheDocument();
+  });
+
+  it('tells the admin to tick a call while Mark absent is still off', async () => {
+    install(routes());
+    renderDialog({ admin: true });
+    const dialog = await screen.findByRole('dialog', { name: /mark absent/i });
+    expect(await within(dialog).findByTestId('pick-hint')).toHaveTextContent('Tick at least one call');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Tomasz Kowalczyk/ }));
+    expect(within(dialog).queryByTestId('pick-hint')).not.toBeInTheDocument();
+  });
+
+  it('with "Waive the fee" ticked, an already fined call can be picked and its fine is waived', async () => {
+    const fined: AbsenceCandidate = { ...candidateAllocation2, refId: 'alloc_fined', clientName: 'Already Done', blockedReason: 'fined', fineStatus: 'active' };
+    const gone: AbsenceCandidate = { ...candidateAllocation2, refId: 'alloc_gone', clientName: 'Long Gone', blockedReason: 'fined', fineStatus: 'waived' };
+    const calls = install({
+      ...routes(),
+      'GET /api/crm/absences/candidates': candidatesFor([fined, gone]),
+      'POST /api/crm/absences/batch': () => ({ success: true, results: [{ kind: 'allocation', refId: 'alloc_fined', ok: true, report: null, waived: true, existingFine: true }], succeeded: 1, failed: 0 }),
+    });
+    const { onDone } = renderDialog({ admin: true });
+    const dialog = await screen.findByRole('dialog', { name: /mark absent/i });
+    expect(await within(dialog).findByTestId('none-markable')).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: /Already Done/ })).toBeDisabled();
+
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Waive the fee/ }));
+    expect(within(dialog).getByRole('checkbox', { name: /Already Done/ })).toBeEnabled();
+    expect(within(dialog).getByTestId('will-waive')).toHaveTextContent('waives the existing fine');
+    expect(within(dialog).getByRole('checkbox', { name: /Long Gone/ })).toBeDisabled();
+    expect(within(dialog).getByText('This fine is already waived.')).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Already Done/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Mark absent' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(onDone.mock.calls[0][0]).toMatchObject({ saved: [], waivedExisting: 1 });
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ items: [{ kind: 'allocation', refId: 'alloc_fined' }], waive: true });
   });
 
   it('shows an empty state with the 30 day rule', async () => {

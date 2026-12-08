@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, FileWarning, Flag, Info, MailWarning, Search, X, Loader2, RefreshCw, UserX, ArrowRightLeft } from 'lucide-react';
 import { useCrmAuth } from '../../auth/CrmAuthContext';
 import { useAbsenceReports } from '../../api/absence';
 import { useWarningLetters } from '../../api/warningLetter';
-import { useDeductionSummary, useDeductions, useResolveDeduction, useReviewQueues } from '../../api/attendanceAdmin';
+import { useDeductionSummary, useDeductions, useResolveDeduction, useWaiveDeductionsBatch, useReviewQueues } from '../../api/attendanceAdmin';
 import type { Deduction } from '../../types/attendance';
 import type { DeductionsMode } from '../../types/attendanceAdmin';
 import AbsenceNotice from './AbsenceNotice';
@@ -293,6 +293,10 @@ export default function DeductionsView() {
   const [filters, setFilters] = useState<LedgerFilters>(DEFAULT_FILTERS);
   const [absenceDialog, setAbsenceDialog] = useState<{ trigger: HTMLElement | null } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Bulk waive: ids ticked in the table, and whether the shared reason dialog is open.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState<{ trigger: HTMLElement | null } | null>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   const thisMonth = currentMonthKey();
   // A date range belongs to one month: the ledger is fetched a month at a time.
@@ -318,6 +322,44 @@ export default function DeductionsView() {
   const visibleRows = useMemo(() => applyLedgerFilters(rows, filters), [rows, filters]);
   const statusCounts = useMemo(() => countByStatus(rows), [rows]);
   const filtered = hasActiveFilters(filters);
+  const waiveBatch = useWaiveDeductionsBatch(token);
+  // Only rows an admin can still waive. The server takes at most 100 at a time.
+  const WAIVE_BATCH_MAX = 100;
+  const waivable = useMemo(() => (admin ? visibleRows.filter((d) => d.status === 'active' || d.status === 'needs_review') : []), [admin, visibleRows]);
+  const selectedRows = useMemo(() => waivable.filter((d) => selected.has(d.deductionId)), [waivable, selected]);
+  const allSelected = waivable.length > 0 && selectedRows.length === Math.min(waivable.length, WAIVE_BATCH_MAX);
+  // A changed month, BDA or filter changes which rows are on screen, so a stale tick must never be waived by mistake.
+  useEffect(() => {
+    setSelected(new Set());
+  }, [month, bdaEmail, filters]);
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = selectedRows.length > 0 && !allSelected;
+  }, [selectedRows.length, allSelected]);
+
+  function toggleOne(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < WAIVE_BATCH_MAX) next.add(id);
+      return next;
+    });
+  }
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(waivable.slice(0, WAIVE_BATCH_MAX).map((d) => d.deductionId)));
+  }
+  async function submitBulk(reason: string) {
+    const ids = selectedRows.map((d) => d.deductionId);
+    const res = await waiveBatch.mutateAsync({ deductionIds: ids, reason });
+    if (res.succeeded === 0) {
+      throw new Error(res.results.map((r) => (r.ok ? '' : r.error.message)).filter(Boolean)[0] ?? 'Nothing was waived.');
+    }
+    setSelected(new Set());
+    setNotice(
+      res.failed === 0
+        ? `Waived ${res.succeeded} ${res.succeeded === 1 ? 'deduction' : 'deductions'}.`
+        : `Waived ${res.succeeded}. ${res.failed} could not be waived (already resolved by someone else).`,
+    );
+  }
 
   // A meeting date range changes the cards and the per-BDA table so they add up to what the range shows. The other
   // filters (status, rule, search...) only narrow the table: the cards stay a clean month or range figure.
@@ -925,10 +967,47 @@ export default function DeductionsView() {
                   </div>
                 ) : (
                   <div className="relative overflow-x-auto">
+                    {admin && selectedRows.length > 0 && (
+                      <div role="region" aria-label="Bulk actions" className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-orange-50 px-4 py-2.5 text-sm">
+                        <p className="font-semibold text-slate-800" data-testid="bulk-count">
+                          {selectedRows.length} selected
+                          {waivable.length > WAIVE_BATCH_MAX && selectedRows.length === WAIVE_BATCH_MAX ? ` (the most you can waive at once is ${WAIVE_BATCH_MAX})` : ''}
+                        </p>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelected(new Set())}
+                            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-orange-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-500"
+                          >
+                            Clear
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => setBulkOpen({ trigger: e.currentTarget })}
+                            className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-800"
+                          >
+                            Waive {selectedRows.length} selected
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <table className="w-full text-sm">
                       <caption className="sr-only">Deductions for {monthLabel(month)}</caption>
                       <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
                         <tr>
+                          {admin && (
+                            <th scope="col" className="w-8 px-3 py-2.5">
+                              <input
+                                ref={selectAllRef}
+                                type="checkbox"
+                                checked={allSelected}
+                                disabled={waivable.length === 0}
+                                onChange={toggleAll}
+                                aria-label={`Select all ${Math.min(waivable.length, WAIVE_BATCH_MAX)} deductions that can be waived`}
+                                className="accent-orange-600"
+                              />
+                            </th>
+                          )}
                           <th scope="col" className="min-w-60 px-3 py-2.5">Meeting</th>
                           <th scope="col" className="whitespace-nowrap px-3 py-2.5">Absent on</th>
                           {admin && <th scope="col" className="px-3 py-2.5">BDA</th>}
@@ -955,6 +1034,19 @@ export default function DeductionsView() {
                           const when = fmtDayTime(d.evidence.scheduledStart);
                           return (
                             <tr key={d.deductionId} className={rowTone}>
+                              {admin && (
+                                <td className="px-3 py-3 align-top">
+                                  {(d.status === 'active' || d.status === 'needs_review') && (
+                                    <input
+                                      type="checkbox"
+                                      checked={selected.has(d.deductionId)}
+                                      onChange={() => toggleOne(d.deductionId)}
+                                      aria-label={`Select deduction for ${d.clientName}, ${when}`}
+                                      className="mt-1 accent-orange-600"
+                                    />
+                                  )}
+                                </td>
+                              )}
                               <td className="min-w-60 px-3 py-3 align-top">
                                 <p className={`font-medium ${resolved ? 'text-slate-500 line-through' : 'text-slate-900'}`}>
                                   {d.clientName}
@@ -1055,6 +1147,18 @@ export default function DeductionsView() {
           returnFocusTo={transfer.trigger}
           onClose={() => setTransfer(null)}
           onDone={setNotice}
+        />
+      )}
+      {bulkOpen && (
+        <WaiveDialog
+          variant="waive"
+          subject={{
+            heading: `${selectedRows.length} ${selectedRows.length === 1 ? 'deduction' : 'deductions'}`,
+            details: [...new Set(selectedRows.map((d) => d.bdaName || d.bdaEmail))],
+          }}
+          returnFocusTo={bulkOpen.trigger}
+          onSubmit={submitBulk}
+          onClose={() => setBulkOpen(null)}
         />
       )}
       {dialog && dialogSubject && (

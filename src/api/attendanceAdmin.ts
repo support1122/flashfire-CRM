@@ -137,6 +137,23 @@ export function useWaiveDeduction(token: string | null) {
   });
 }
 
+export interface WaiveBatchResponse {
+  success: true;
+  results: Array<{ deductionId: string; ok: true } | { deductionId: string; ok: false; error: { code: string; message: string } }>;
+  succeeded: number;
+  failed: number;
+}
+
+/** One call waives up to 100 deductions with one reason and answers per row. */
+export function useWaiveDeductionsBatch(token: string | null) {
+  const invalidate = useInvalidateLedger();
+  return useMutation({
+    mutationFn: ({ deductionIds, reason }: { deductionIds: string[]; reason: string }) =>
+      adminRequest<WaiveBatchResponse>('/api/crm/deductions/waive-batch', token, { method: 'POST', body: { deductionIds, reason } }),
+    onSettled: invalidate,
+  });
+}
+
 export function useActivateDeduction(token: string | null) {
   const invalidate = useInvalidateLedger();
   return useMutation({

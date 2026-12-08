@@ -103,15 +103,21 @@ export function successNotice(report: Pick<AbsenceReport, 'status' | 'clientName
  */
 export function outcomeNotice(outcome: AbsenceOutcome): string {
   const { saved, failed } = outcome;
-  if (failed.length === 0 && saved.length === 1) return successNotice(saved[0]);
+  const w = outcome.waivedExisting ?? 0;
+  const waivedText = w > 0 ? `${w} existing ${w === 1 ? 'fine was' : 'fines were'} waived.` : '';
+  if (saved.length === 0 && w > 0) {
+    const refused = failed.map((f) => `${f.clientName}: ${f.message}`).join(' ');
+    return failed.length === 0 ? waivedText : `${waivedText} ${failed.length} refused. ${refused}`;
+  }
+  if (failed.length === 0 && saved.length === 1 && w === 0) return successNotice(saved[0]);
   const n = saved.length;
   const pending = saved.some((r) => r.status === 'pending');
   const done = pending
     ? `${n} ${n === 1 ? 'report' : 'reports'} sent. An admin will review ${n === 1 ? 'it' : 'them'}, and fines only start after approval.`
     : `${n} ${n === 1 ? 'absence' : 'absences'} recorded. The ${n === 1 ? 'fine was' : 'fines were'} added to the ledger.`;
-  if (failed.length === 0) return done;
+  if (failed.length === 0) return waivedText ? `${done} ${waivedText}` : done;
   const refused = failed.map((f) => `${f.clientName}: ${f.message}`).join(' ');
-  return saved.length === 0 ? `Nothing was saved. ${refused}` : `${done} ${failed.length} refused. ${refused}`;
+  return saved.length === 0 ? `Nothing was saved. ${refused}` : `${done}${waivedText ? ` ${waivedText}` : ''} ${failed.length} refused. ${refused}`;
 }
 
 /** Runs a request and turns a failure into an Error whose message is safe to show in a dialog. */

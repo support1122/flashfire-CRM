@@ -23,6 +23,8 @@ export interface AbsenceCandidate {
   upcoming?: boolean;
   /** Why this call cannot be marked, or null when it can. Blocked calls are still listed so nothing looks missing. */
   blockedReason?: 'fined' | 'reported' | 'leave' | 'canceled' | 'rescheduled' | null;
+  /** For a fined call: the state of that fine. An active, needs_review or shadow fine can be waived from the dialog. */
+  fineStatus?: 'active' | 'needs_review' | 'shadow' | 'waived' | 'voided' | null;
   detail: string | null;
   /** Lead Allocation calls only: what the Zoom call log says. */
   callCheck?: CallCheck | null;
@@ -98,7 +100,7 @@ export interface BatchAbsenceBody {
 
 /** 200 even when some calls were refused: every call has its own result, in the order the server handled them. */
 export type BatchAbsenceResult =
-  | { kind: AbsenceKind; refId: string; ok: true; report: AbsenceReport | null }
+  | { kind: AbsenceKind; refId: string; ok: true; report: AbsenceReport | null; waived?: boolean; existingFine?: boolean }
   | { kind: AbsenceKind; refId: string; ok: false; error: { code: string; message: string } };
 
 export interface BatchAbsenceResponse {
@@ -111,19 +113,23 @@ export interface BatchAbsenceResponse {
 /** What the dialog hands back once it closes: the reports that were saved and the calls the server refused. */
 export interface AbsenceOutcome {
   saved: AbsenceReport[];
+  /** Calls that were already fined, where the existing fine was waived instead. */
+  waivedExisting?: number;
   failed: { clientName: string; message: string }[];
 }
 
 /** 201 for both callers. An admin gets status approved plus deductionId, a BDA gets status pending and no fine yet. */
 export interface CreateAbsenceResponse {
   success: true;
-  report: AbsenceReport;
+  /** Null when "Waive the fee" waived an existing fine instead of filing a new absence. */
+  report: AbsenceReport | null;
   deductionId?: string | null;
 }
 
 export interface DecideAbsenceResponse {
   success: true;
-  report: AbsenceReport;
+  /** Null when "Waive the fee" waived an existing fine instead of filing a new absence. */
+  report: AbsenceReport | null;
   deductionId?: string | null;
 }
 

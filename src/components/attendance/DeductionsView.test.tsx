@@ -304,6 +304,34 @@ describe('DeductionsView as an admin: waive', () => {
     expect(posts[0].body).toEqual({ reason: 'Client joined from a second account' });
   });
 
+  it('select all ticks every waivable row and waives them in one request with one reason', async () => {
+    asAdmin();
+    const ids = adminRows.filter((d) => d.status === 'active' || d.status === 'needs_review').map((d) => d.deductionId);
+    const calls = install({
+      'GET /api/crm/deductions': () => deductionsResponse(adminRows),
+      'GET /api/crm/deductions/summary': () => summaryResponse(),
+      'GET /api/crm/admin/attendance/review-queues': () => emptyQueues,
+      'POST /api/crm/deductions/waive-batch': () => ({ success: true, results: ids.map((deductionId) => ({ deductionId, ok: true })), succeeded: ids.length, failed: 0 }),
+    });
+    renderView();
+    const all = await screen.findByRole('checkbox', { name: new RegExp(`select all ${ids.length} deductions`, 'i') });
+    expect(screen.queryByRole('region', { name: /bulk actions/i })).not.toBeInTheDocument();
+    await userEvent.click(all);
+    expect(screen.getByTestId('bulk-count')).toHaveTextContent(`${ids.length} selected`);
+
+    await userEvent.click(screen.getByRole('button', { name: `Waive ${ids.length} selected` }));
+    const dialog = await screen.findByRole('dialog', { name: /waive this deduction/i });
+    await userEvent.type(within(dialog).getByLabelText('Reason'), 'Waived for December, approved by management');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Waive deduction' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const posts = calls.filter((c) => c.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(posts[0].path).toBe('/api/crm/deductions/waive-batch');
+    expect([...(posts[0].body as { deductionIds: string[] }).deductionIds].sort()).toEqual([...ids].sort());
+    expect((posts[0].body as { reason: string }).reason).toBe('Waived for December, approved by management');
+  });
+
   it('shows the server error text and keeps the dialog open', async () => {
     setup(() => apiError(409, 'already_resolved', 'Someone already waived this deduction.'));
     renderView();
