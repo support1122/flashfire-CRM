@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Gift } from 'lucide-react';
+import ChristmasEmailPanel from './ChristmasEmailPanel';
 import { useCrmAuth } from '../auth/CrmAuthContext';
 import { useAnniversary, useSaveAnniversary } from '../api/anniversary';
 import type { AnniversaryInsights, AnniversarySettings } from '../types/anniversary';
@@ -121,8 +122,8 @@ function Results({ ins, sent }: { ins: AnniversaryInsights; sent: number }) {
   );
 }
 
-/** Admin tab: the anniversary WhatsApp send, with its daily limit, time and last day. */
-export default function AnniversaryView() {
+/** The anniversary WhatsApp send, with its daily limit, time and last day. */
+function AnniversaryWhatsApp() {
   const { token } = useCrmAuth();
   const query = useAnniversary(token);
   const save = useSaveAnniversary(token);
@@ -314,6 +315,48 @@ export default function AnniversaryView() {
           </ul>
         </section>
       )}
+    </div>
+  );
+}
+
+type Channel = 'whatsapp' | 'email';
+const CHANNELS: { key: Channel; label: string }[] = [
+  { key: 'whatsapp', label: 'WhatsApp' },
+  { key: 'email', label: 'Christmas email' },
+];
+
+/** Admin tab: both offer sends, WhatsApp and the Christmas email campaign, with their settings and numbers. */
+export default function AnniversaryView() {
+  const [channel, setChannel] = useState<Channel>('whatsapp');
+  return (
+    <div>
+      <div className="mx-auto max-w-5xl px-4 pt-4 sm:px-6 sm:pt-6">
+        <div role="tablist" aria-label="Offer channel" className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1">
+          {CHANNELS.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              role="tab"
+              id={`offer-tab-${c.key}`}
+              aria-selected={channel === c.key}
+              aria-controls={`offer-panel-${c.key}`}
+              onClick={() => setChannel(c.key)}
+              className={`rounded-md px-4 py-1.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 ${channel === c.key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div role="tabpanel" id={`offer-panel-${channel}`} aria-labelledby={`offer-tab-${channel}`}>
+        {channel === 'whatsapp' ? (
+          <AnniversaryWhatsApp />
+        ) : (
+          <div className="mx-auto max-w-5xl p-4 sm:p-6">
+            <ChristmasEmailPanel />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
