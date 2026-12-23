@@ -248,7 +248,14 @@ export default function ChristmasEmailPanel() {
             <input type="date" value={form.endDay ?? ''} onChange={(e) => edit({ endDay: e.target.value || null })} className={inputCls} />
             {!daysOk && form.startDay && <span className="mt-1 block text-xs text-rose-600">Must not be before the first day</span>}
           </label>
-          <div className="flex items-end sm:col-span-2">
+          <div className="flex flex-col justify-end gap-2 sm:col-span-2">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+              <input type="checkbox" checked={form.whatsapp} onChange={(e) => edit({ whatsapp: e.target.checked })} className="h-4 w-4 accent-orange-500" />
+              WhatsApp to completed hot, warm and cold leads who have not paid (once, at the send time)
+            </label>
+            <p className="pl-6 text-xs text-slate-500" data-testid="christmas-whatsapp">
+              WhatsApp: {data.whatsapp.sent.toLocaleString()} sent, {data.whatsapp.failed.toLocaleString()} failed, {data.whatsapp.waiting.toLocaleString()} waiting of {data.whatsapp.audience.toLocaleString()}
+            </p>
             <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
               <input type="checkbox" checked={form.reminders} onChange={(e) => edit({ reminders: e.target.checked })} className="h-4 w-4 accent-orange-500" />
               Reminders on 24 and 25 Dec to hot and warm leads who have not paid

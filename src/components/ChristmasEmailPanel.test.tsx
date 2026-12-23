@@ -10,8 +10,9 @@ vi.mock('../auth/CrmAuthContext', () => ({ useCrmAuth: () => ({ token: 'tok', us
 const seg = (audience: number, handled: number) => ({ audience, handled, waiting: audience - handled });
 const status = (over: Partial<ChristmasStatus> = {}): ChristmasStatus => ({
   success: true,
-  settings: { enabled: true, dailyLimit: 500, sendTime: '09:00', startDay: '2026-12-24', endDay: null, segments: ['noshow', 'other'], monthFrom: null, monthTo: null, reminders: true },
+  settings: { enabled: true, dailyLimit: 500, sendTime: '21:00', startDay: '2026-12-23', endDay: null, segments: ['noshow', 'other'], monthFrom: null, monthTo: null, reminders: true, whatsapp: true },
   offerEnd: '2026-12-25',
+  whatsapp: { audience: 945, sent: 0, failed: 0, waiting: 945 },
   templates: [
     { key: 'hot', number: '01', subject: 'Your Christmas offer: Get 20% OFF Flashfire', segment: 'hot', scheduled: 245, sent: 0, failed: 0, visits: 6, people: 5 },
     { key: 'noshow', number: '04', subject: 'Missed your Flashfire consultation?', segment: 'noshow', scheduled: 0, sent: 0, failed: 0, visits: 0, people: 0 },
@@ -33,7 +34,7 @@ const status = (over: Partial<ChristmasStatus> = {}): ChristmasStatus => ({
     bySegment: { hot: { sent: 245, booked: 1, paid: 1 }, warm: { sent: 635, booked: 1, paid: 0 }, cold: { sent: 231, booked: 0, paid: 0 }, noshow: { sent: 0, booked: 0, paid: 0 }, other: { sent: 0, booked: 0, paid: 0 } },
   },
   lastRunDay: null,
-  nextSend: { day: '2026-12-24', time: '09:00' },
+  nextSend: { day: '2026-12-23', time: '21:00' },
   ...over,
 });
 

@@ -18,6 +18,8 @@ export interface ChristmasSettings {
   monthTo: string | null;
   /** The Christmas Eve and final-day reminders to hot and warm leads who have not paid. */
   reminders: boolean;
+  /** WhatsApp to completed hot, warm and cold leads who have not paid, once, at the send time. */
+  whatsapp: boolean;
 }
 
 export interface ChristmasTemplateRow {
@@ -61,6 +63,8 @@ export interface ChristmasStatus {
   sent: { total: number; scheduled: number; failed: number; today: number };
   /** A batch handed to SendGrid with a future send time. null when nothing is waiting for its time. */
   scheduled: { count: number; sendAt: string } | null;
+  /** The WhatsApp send: people it covers, sent, failed, still waiting. */
+  whatsapp: { audience: number; sent: number; failed: number; waiting: number };
   results: {
     visits: number;
     people: number;
