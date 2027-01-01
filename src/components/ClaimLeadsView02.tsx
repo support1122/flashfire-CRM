@@ -27,6 +27,10 @@ const BDA_CURRENCY_OPTIONS: Array<{ code: 'GBP' | 'USD' | 'INR' | 'CAD' | 'AUD' 
   { code: 'EUR', label: `${CURRENCY_SYMBOLS.EUR} Euro` },
 ];
 
+// Registered plan keys an admin may manually assign when the clients-tracking
+// snapshot found nothing (client never completed dashboard registration).
+const REGISTERED_PLAN_OPTIONS = ['PRIME', 'IGNITE', 'PROFESSIONAL', 'EXECUTIVE'];
+
 const sym = (code: string | null | undefined) =>
   (code && CURRENCY_SYMBOLS[code]) || '';
 
@@ -127,8 +131,19 @@ export default function ClaimLeadsView02() {
   const [claimingId, setClaimingId] = useState<string | null>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
 
-  // Per-row edit state: rowId -> { currency, amount }
-  const [editing, setEditing] = useState<Record<string, { currency: string; amount: string }>>({});
+  // Per-row edit state: rowId -> { currency, amount, registeredPlan, registeredCurrency, registeredAmount }
+  const [editing, setEditing] = useState<
+    Record<
+      string,
+      {
+        currency: string;
+        amount: string;
+        registeredPlan: string;
+        registeredCurrency: string;
+        registeredAmount: string;
+      }
+    >
+  >({});
   const [savingRow, setSavingRow] = useState<string | null>(null);
 
   // Month filter (by claimed date)
@@ -257,6 +272,9 @@ export default function ClaimLeadsView02() {
       [c._id]: {
         currency: c.bdaCurrency || '',
         amount: c.bdaAmountCollected != null ? String(c.bdaAmountCollected) : '',
+        registeredPlan: c.registeredPlan || '',
+        registeredCurrency: c.registeredCurrency || '',
+        registeredAmount: c.registeredAmountPaid != null ? String(c.registeredAmountPaid) : '',
       },
     }));
   };
@@ -281,16 +299,31 @@ export default function ClaimLeadsView02() {
       setError('Enter a valid amount');
       return;
     }
+    let registeredAmount: number | undefined;
+    if (isAdmin && draft.registeredAmount.trim() !== '') {
+      registeredAmount = Number(draft.registeredAmount);
+      if (!Number.isFinite(registeredAmount) || registeredAmount < 0) {
+        setError('Enter a valid registered amount');
+        return;
+      }
+    }
+
     setSavingRow(c._id);
     setError(null);
     try {
       const url = isAdmin
         ? `${API_BASE_URL}/api/bda/claim02/admin/${c._id}`
         : `${API_BASE_URL}/api/bda/claim02/${c._id}`;
+      const payload: Record<string, unknown> = { bdaCurrency: draft.currency, bdaAmountCollected: amount };
+      if (isAdmin) {
+        if (draft.registeredPlan) payload.registeredPlan = draft.registeredPlan;
+        if (draft.registeredCurrency) payload.registeredCurrency = draft.registeredCurrency;
+        if (registeredAmount !== undefined) payload.registeredAmountPaid = registeredAmount;
+      }
       const res = await fetch(url, {
         method: 'PUT',
         headers: authHeaders,
-        body: JSON.stringify({ bdaCurrency: draft.currency, bdaAmountCollected: amount }),
+        body: JSON.stringify(payload),
       });
       const body = await res.json();
       if (!res.ok || !body.success) throw new Error(body.message || 'Failed to save');
@@ -608,13 +641,73 @@ export default function ClaimLeadsView02() {
                     <td className="px-3 py-2 font-medium text-gray-900">{c.clientName || '—'}</td>
                     <td className="px-3 py-2 text-gray-600">{c.crmEmail || '—'}</td>
                     <td className="px-3 py-2 text-gray-600">{c.clientPhone || '—'}</td>
-                    <td className="px-3 py-2 text-gray-600">{c.registeredPlan || '—'}</td>
+                    <td className="px-3 py-2 text-gray-600">
+                      {isAdmin && isEditing ? (
+                        <select
+                          value={draft.registeredPlan}
+                          onChange={(e) =>
+                            setEditing((prev) => ({
+                              ...prev,
+                              [c._id]: { ...prev[c._id], registeredPlan: e.target.value },
+                            }))
+                          }
+                          className="rounded border border-gray-300 px-2 py-1 text-sm"
+                        >
+                          <option value="">Select…</option>
+                          {REGISTERED_PLAN_OPTIONS.map((p) => (
+                            <option key={p} value={p}>
+                              {p}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        c.registeredPlan || '—'
+                      )}
+                    </td>
 
                     {isAdmin && (
                       <>
-                        <td className="px-3 py-2 text-gray-600">{c.registeredCurrency || '—'}</td>
                         <td className="px-3 py-2 text-gray-600">
-                          {money(c.registeredAmountPaid, c.registeredCurrency)}
+                          {isEditing ? (
+                            <select
+                              value={draft.registeredCurrency}
+                              onChange={(e) =>
+                                setEditing((prev) => ({
+                                  ...prev,
+                                  [c._id]: { ...prev[c._id], registeredCurrency: e.target.value },
+                                }))
+                              }
+                              className="rounded border border-gray-300 px-2 py-1 text-sm"
+                            >
+                              <option value="">Select…</option>
+                              {BDA_CURRENCY_OPTIONS.map((o) => (
+                                <option key={o.code} value={o.code}>
+                                  {o.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            c.registeredCurrency || '—'
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-gray-600">
+                          {isEditing ? (
+                            <input
+                              type="number"
+                              min={0}
+                              value={draft.registeredAmount}
+                              onChange={(e) =>
+                                setEditing((prev) => ({
+                                  ...prev,
+                                  [c._id]: { ...prev[c._id], registeredAmount: e.target.value },
+                                }))
+                              }
+                              className="w-28 rounded border border-gray-300 px-2 py-1 text-sm"
+                              placeholder="0"
+                            />
+                          ) : (
+                            money(c.registeredAmountPaid, c.registeredCurrency)
+                          )}
                         </td>
                       </>
                     )}
